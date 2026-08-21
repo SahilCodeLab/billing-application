@@ -18,7 +18,7 @@ class ShopRepositoryImpl implements ShopRepository {
       } else {
         // Return default shop if not found
         return const Right(Shop(
-            name: 'ZynqPOS Store',
+            name: 'PayFlow Store',
             addressLine1: 'Your Address Line 1',
             addressLine2: 'Your City - Pincode',
             phoneNumber: '1218935335',

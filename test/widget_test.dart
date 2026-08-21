@@ -8,7 +8,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:zynqpos_app/core/services/open_food_facts_service.dart';
+import 'package:PayFlow_app/core/services/open_food_facts_service.dart';
 
 void main() {
   test('OpenFoodFactsService fetches name and image_url correctly', () async {

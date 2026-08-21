@@ -1,5 +1,5 @@
-import 'package:zynqpos_app/core/widgets/input_label.dart';
-import 'package:zynqpos_app/core/widgets/primary_button.dart';
+import 'package:PayFlow_app/core/widgets/input_label.dart';
+import 'package:PayFlow_app/core/widgets/primary_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';

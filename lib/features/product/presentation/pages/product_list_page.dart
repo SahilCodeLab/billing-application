@@ -5,8 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../bloc/product_bloc.dart';
 import '../../domain/entities/product.dart';
 import '../../../../core/theme/app_theme.dart';
-import 'package:zynqpos_app/core/service_locator.dart' as di;
-import 'package:zynqpos_app/core/services/open_food_facts_service.dart';
+import 'package:PayFlow_app/core/service_locator.dart' as di;
+import 'package:PayFlow_app/core/services/open_food_facts_service.dart';
 
 class ProductListPage extends StatefulWidget {
   const ProductListPage({super.key});

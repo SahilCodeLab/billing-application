@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 import '../../features/billing/presentation/pages/home_page.dart';
+import '../../features/billing/presentation/pages/main_navigation_screen.dart'; // Yahi ek import kaafi hai
 import '../../features/product/presentation/pages/product_list_page.dart';
 import '../../features/product/presentation/pages/add_product_page.dart';
 import '../../features/product/presentation/pages/edit_product_page.dart';
@@ -10,11 +11,11 @@ import '../../features/billing/presentation/pages/checkout_page.dart';
 import '../../features/product/domain/entities/product.dart';
 
 final router = GoRouter(
-  initialLocation: '/zynqpos',
+  initialLocation: '/',
   routes: [
     GoRoute(
       path: '/',
-      builder: (context, state) => const HomePage(),
+      builder: (context, state) => const MainNavigationScreen(),
       routes: [
         GoRoute(
           path: 'scanner',
@@ -52,7 +53,6 @@ final router = GoRouter(
           builder: (context, state) {
             final product = state.extra as Product?;
             if (product == null) {
-              // If we land here without extra (e.g. deep link), go back to products for now.
               return const ProductListPage();
             }
             return EditProductPage(product: product);

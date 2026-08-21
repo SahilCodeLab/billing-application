@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'; // <--- Status bar ke liye import add kiya
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'config/routes/app_routes.dart';
 import 'core/data/hive_database.dart';
 import 'core/service_locator.dart' as di;
@@ -12,7 +14,21 @@ import 'features/settings/presentation/bloc/printer_event.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Task 1: Status Bar transparency & text visibility fix
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark, // Light background ke liye dark icons
+      statusBarBrightness: Brightness.light,    // iOS ke liye
+    ),
+  );
+
   await HiveDatabase.init();
+  
+  // Explicitly open the settings box
+  await Hive.openBox('settingsBox');
+
   await di.init();
   runApp(const MyApp());
 }
@@ -35,7 +51,7 @@ class MyApp extends StatelessWidget {
             create: (context) => di.sl<PrinterBloc>()..add(InitPrinterEvent())),
       ],
       child: MaterialApp.router(
-        title: 'Billing App',
+        title: 'PayFlow', // Updated to PayFlow
         theme: AppTheme.lightTheme,
         routerConfig: router,
         debugShowCheckedModeBanner: false,

@@ -1,17 +1,17 @@
 import 'dart:io';
-import 'package:zynqpos_app/core/widgets/input_label.dart';
-import 'package:zynqpos_app/core/widgets/primary_button.dart';
-import 'package:zynqpos_app/core/theme/app_theme.dart';
-import 'package:zynqpos_app/core/utils/app_validators.dart';
-import 'package:zynqpos_app/features/product/domain/entities/product.dart';
-import 'package:zynqpos_app/features/product/presentation/bloc/product_bloc.dart';
+import 'package:PayFlow_app/core/widgets/input_label.dart';
+import 'package:PayFlow_app/core/widgets/primary_button.dart';
+import 'package:PayFlow_app/core/theme/app_theme.dart';
+import 'package:PayFlow_app/core/utils/app_validators.dart';
+import 'package:PayFlow_app/features/product/domain/entities/product.dart';
+import 'package:PayFlow_app/features/product/presentation/bloc/product_bloc.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
-import 'package:zynqpos_app/core/service_locator.dart' as di;
-import 'package:zynqpos_app/core/services/open_food_facts_service.dart';
+import 'package:PayFlow_app/core/service_locator.dart' as di;
+import 'package:PayFlow_app/core/services/open_food_facts_service.dart';
 
 class AddProductPage extends StatefulWidget {
   final String? initialBarcode;
@@ -394,9 +394,12 @@ class _AddProductPageState extends State<AddProductPage> {
                                   child: CircularProgressIndicator(strokeWidth: 2),
                                 ),
                                 SizedBox(width: 8),
-                                Text(
-                                  'Fetching product name & image from Open Food Facts...',
-                                  style: TextStyle(color: Colors.blue, fontSize: 12),
+                                Expanded(
+                                  child: Text(
+                                    'Fetching product name & image from Open Food Facts...',
+                                    style: TextStyle(color: Colors.blue, fontSize: 12),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                               ],
                             ),
@@ -486,4 +489,3 @@ class _AddProductPageState extends State<AddProductPage> {
     super.dispose();
   }
 }
-
