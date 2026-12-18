@@ -1,8 +1,10 @@
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
+import 'package:fpdart/fpdart.dart';
+import '../../../../core/error/failure.dart';
+import '../../../../core/usecase/usecase.dart';
 import '../../domain/entities/product.dart';
 import '../../domain/usecases/product_usecases.dart';
-import '../../../../core/usecase/usecase.dart';
 
 part 'product_event.dart';
 part 'product_state.dart';
@@ -20,66 +22,63 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
     required this.deleteProductUseCase,
   }) : super(const ProductState()) {
     on<LoadProducts>(_onLoadProducts);
-    on<AddProduct>(_onAddProduct);
-    on<UpdateProduct>(_onUpdateProduct);
-    on<DeleteProduct>(_onDeleteProduct);
+    on<AddProduct>(
+      (event, emit) => _runMutation(
+        emit,
+        () => addProductUseCase(event.product),
+        'Product added successfully',
+      ),
+    );
+    on<UpdateProduct>(
+      (event, emit) => _runMutation(
+        emit,
+        () => updateProductUseCase(event.product),
+        'Product updated successfully',
+      ),
+    );
+    on<DeleteProduct>(
+      (event, emit) => _runMutation(
+        emit,
+        () => deleteProductUseCase(event.id),
+        'Product deleted successfully',
+      ),
+    );
   }
 
   Future<void> _onLoadProducts(
-      LoadProducts event, Emitter<ProductState> emit) async {
+    LoadProducts event,
+    Emitter<ProductState> emit,
+  ) async {
     emit(state.copyWith(status: ProductStatus.loading));
     final result = await getProductsUseCase(NoParams());
     result.fold(
-      (failure) => emit(state.copyWith(
-          status: ProductStatus.error, message: failure.message)),
+      (failure) => emit(
+        state.copyWith(status: ProductStatus.error, message: failure.message),
+      ),
       (products) => emit(
-          state.copyWith(status: ProductStatus.loaded, products: products)),
+        state.copyWith(status: ProductStatus.loaded, products: products),
+      ),
     );
   }
 
-  Future<void> _onAddProduct(
-      AddProduct event, Emitter<ProductState> emit) async {
-    emit(state.copyWith(status: ProductStatus.loading)); // Keep products
-    final result = await addProductUseCase(event.product);
-    result.fold(
-      (failure) => emit(state.copyWith(
-          status: ProductStatus.error, message: failure.message)),
-      (_) {
-        emit(state.copyWith(
-            status: ProductStatus.success,
-            message: 'Product added successfully'));
-        add(LoadProducts());
-      },
-    );
-  }
-
-  Future<void> _onUpdateProduct(
-      UpdateProduct event, Emitter<ProductState> emit) async {
+  Future<void> _runMutation(
+    Emitter<ProductState> emit,
+    Future<Either<Failure, void>> Function() action,
+    String successMessage,
+  ) async {
     emit(state.copyWith(status: ProductStatus.loading));
-    final result = await updateProductUseCase(event.product);
+    final result = await action();
     result.fold(
-      (failure) => emit(state.copyWith(
-          status: ProductStatus.error, message: failure.message)),
+      (failure) => emit(
+        state.copyWith(status: ProductStatus.error, message: failure.message),
+      ),
       (_) {
-        emit(state.copyWith(
+        emit(
+          state.copyWith(
             status: ProductStatus.success,
-            message: 'Product updated successfully'));
-        add(LoadProducts());
-      },
-    );
-  }
-
-  Future<void> _onDeleteProduct(
-      DeleteProduct event, Emitter<ProductState> emit) async {
-    emit(state.copyWith(status: ProductStatus.loading));
-    final result = await deleteProductUseCase(event.id);
-    result.fold(
-      (failure) => emit(state.copyWith(
-          status: ProductStatus.error, message: failure.message)),
-      (_) {
-        emit(state.copyWith(
-            status: ProductStatus.success,
-            message: 'Product deleted successfully'));
+            message: successMessage,
+          ),
+        );
         add(LoadProducts());
       },
     );

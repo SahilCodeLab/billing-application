@@ -1,21 +1,21 @@
+import 'dart:convert';
 import 'package:intl/intl.dart';
-import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 
-class EscPos {
-  static const List<int> init = [0x1B, 0x40];
-  static const List<int> alignCenter = [0x1B, 0x61, 0x01];
-  static const List<int> alignLeft = [0x1B, 0x61, 0x00];
-  static const List<int> alignRight = [0x1B, 0x61, 0x02];
+class _ThermalCmd {
+  static const List<int> reset = [0x1B, 0x40];
+  static const List<int> center = [0x1B, 0x61, 0x01];
+  static const List<int> left = [0x1B, 0x61, 0x00];
+  static const List<int> right = [0x1B, 0x61, 0x02];
   static const List<int> boldOn = [0x1B, 0x45, 0x01];
   static const List<int> boldOff = [0x1B, 0x45, 0x00];
-  static const List<int> textNormal = [0x1D, 0x21, 0x00];
-  static const List<int> textLarge = [0x1D, 0x21, 0x11];
-  static const List<int> lineFeed = [0x0A];
+  static const List<int> normalText = [0x1D, 0x21, 0x00];
+  static const List<int> largeText = [0x1D, 0x21, 0x11];
+  static const List<int> feed = [0x0A];
 }
 
 class PrinterHelper {
-  // Singleton
   static final PrinterHelper _instance = PrinterHelper._internal();
   factory PrinterHelper() => _instance;
   PrinterHelper._internal();
@@ -24,37 +24,34 @@ class PrinterHelper {
   bool get isConnected => _isConnected;
 
   Future<bool> checkPermission() async {
-    // Request Bluetooth and Location permissions
-    // Android 12+ needs BLUETOOTH_SCAN, BLUETOOTH_CONNECT
-    // Older Android needs BLUETOOTH, BLUETOOTH_ADMIN, ACCESS_FINE_LOCATION
+    final scanStatus = await Permission.bluetoothScan.request();
+    final connectStatus = await Permission.bluetoothConnect.request();
 
-    Map<Permission, PermissionStatus> statuses = await [
-      Permission.bluetooth,
-      Permission.bluetoothScan,
-      Permission.bluetoothConnect,
-      Permission.location,
-    ].request();
+    if (scanStatus.isGranted && connectStatus.isGranted) {
+      return true;
+    }
 
-    return statuses.values.every((status) => status.isGranted);
+    // Fallback for Android 11 and older
+    final btStatus = await Permission.bluetooth.request();
+    final locationStatus = await Permission.locationWhenInUse.request();
+    return btStatus.isGranted && locationStatus.isGranted;
   }
 
   Future<List<BluetoothInfo>> getBondedDevices() async {
     try {
-      final List<BluetoothInfo> list =
-          await PrintBluetoothThermal.pairedBluetooths;
-      return list;
-    } catch (e) {
+      return await PrintBluetoothThermal.pairedBluetooths;
+    } catch (_) {
       return [];
     }
   }
 
   Future<bool> connect(String macAddress) async {
     try {
-      final bool result =
-          await PrintBluetoothThermal.connect(macPrinterAddress: macAddress);
-      _isConnected = result;
-      return result;
-    } catch (e) {
+      _isConnected = await PrintBluetoothThermal.connect(
+        macPrinterAddress: macAddress,
+      );
+      return _isConnected;
+    } catch (_) {
       _isConnected = false;
       return false;
     }
@@ -62,45 +59,21 @@ class PrinterHelper {
 
   Future<bool> disconnect() async {
     try {
-      final bool result = await PrintBluetoothThermal.disconnect;
-      _isConnected =
-          !result; // If disconnected successfully, isConnected is false
-      return result;
-    } catch (e) {
+      final ok = await PrintBluetoothThermal.disconnect;
+      _isConnected = !ok;
+      return ok;
+    } catch (_) {
       return false;
     }
   }
 
   Future<void> printText(String text) async {
-    if (!_isConnected) return;
-
-    // Simple text printing
-    // We can use bytes for advanced formatting
-    // But plugin supports basic text or bytes
-
-    // Checking battery or connection status
-    final bool connectionStatus = await PrintBluetoothThermal.connectionStatus;
-    if (connectionStatus) {
-      // Plugin allows sending bytes. We need ESC/POS commands for text.
-      // However, the plugin might have helper.
-      // Looking at doc, `writeBytes` or `writeString`?
-      // The plugin `print_bluetooth_thermal` mainly exposes `writeBytes`.
-      // We need a generator. `esc_pos_utils` is common but not requested.
-      // But wait, `print_bluetooth_thermal` example often uses `capability_profile` and `generator`.
-      // I don't have `esc_pos_utils` or similar in my pubspec.
-      // The user requested `print_bluetooth_thermal`.
-      // Let's assume we can send raw string bytes or use a simple helper.
-      // Actually without `esc_pos_utils`, formatting is hard.
-      // I will try to use `esc_pos_utils_plus` or similar if I can add it, but user gave specific packages.
-      // Wait, user allowed "use required plugins".
-      // "suggest barcode scanner ... and use required plugins".
-      // So I can add `esc_pos_utils_plus`.
-
-      // For now, I'll assume simple text printing by converting string to bytes.
-      // ASCII bytes.
-      List<int> bytes = text.codeUnits;
-      await PrintBluetoothThermal.writeBytes(bytes);
+    final active = await PrintBluetoothThermal.connectionStatus;
+    if (!active) {
+      _isConnected = false;
+      return;
     }
+    await PrintBluetoothThermal.writeBytes(_encodeSafe(text));
   }
 
   Future<void> printReceipt({
@@ -108,94 +81,92 @@ class PrinterHelper {
     required String address1,
     required String address2,
     required String phone,
-    required List<Map<String, dynamic>> items, // Name, Qty, Price, Total
+    required List items,
     required double total,
     required String footer,
   }) async {
-    if (!_isConnected) return;
-
-    // Construct ESC/POS bytes manually or using helper
-    List<int> bytes = [];
-
-    // Init
-    bytes += EscPos.init;
-
-    // Shop Name (Center, Bold, Large)
-    bytes += EscPos.alignCenter;
-    bytes += EscPos.boldOn;
-    bytes += EscPos.textLarge;
-    bytes += _textToBytes(shopName);
-    bytes += EscPos.lineFeed;
-
-    // Address & Phone (Normal, Center)
-    bytes += EscPos.textNormal;
-    bytes += EscPos.boldOff;
-    if (address1.isNotEmpty) {
-      bytes += _textToBytes(address1);
-      bytes += EscPos.lineFeed;
-    }
-    if (address2.isNotEmpty) {
-      bytes += _textToBytes(address2);
-      bytes += EscPos.lineFeed;
-    }
-    bytes += _textToBytes(phone);
-    bytes += EscPos.lineFeed;
-
-    // Date and Time
-    String formattedDate =
-        DateFormat('dd-MM-yyyy hh:mm a').format(DateTime.now());
-    bytes += _textToBytes(formattedDate);
-    bytes += EscPos.lineFeed;
-
-    bytes += _textToBytes('--------------------------------');
-    bytes += EscPos.lineFeed;
-
-    // Header (Align Left)
-    bytes += EscPos.alignLeft;
-    bytes += _textToBytes('Item            Price   Total');
-    bytes += EscPos.lineFeed;
-    bytes += _textToBytes('--------------------------------');
-    bytes += EscPos.lineFeed;
-
-    // Items
-    for (var item in items) {
-      String name = item['name'].toString();
-      String qty = item['qty'].toString();
-      String price = item['price'].toString();
-      String totalItem = item['total'].toString();
-
-      String prefix = '${qty}x $name';
-      if (prefix.length > 16) prefix = prefix.substring(0, 16);
-
-      String line = prefix.padRight(16) + price.padRight(8) + totalItem;
-      bytes += _textToBytes(line);
-      bytes += EscPos.lineFeed;
+    final active = await PrintBluetoothThermal.connectionStatus;
+    if (!active) {
+      _isConnected = false;
+      throw Exception('Printer disconnected. Please reconnect in Settings.');
     }
 
-    bytes += _textToBytes('--------------------------------');
-    bytes += EscPos.lineFeed;
+    final bytes = <int>[
+      ..._ThermalCmd.reset,
+      ..._ThermalCmd.center,
+      ..._ThermalCmd.boldOn,
+      ..._ThermalCmd.largeText,
+      ..._encodeSafe(shopName.trim()),
+      ..._ThermalCmd.feed,
+      ..._ThermalCmd.normalText,
+      ..._ThermalCmd.boldOff,
+    ];
 
-    // Total (Align Right)
-    bytes += EscPos.alignRight;
-    bytes += EscPos.boldOn;
-    bytes += _textToBytes('TOTAL: $total');
-    bytes += EscPos.lineFeed;
-    bytes += EscPos.boldOff;
-    bytes += EscPos.lineFeed;
+    if (address1.trim().isNotEmpty) {
+      bytes.addAll([..._encodeSafe(address1.trim()), ..._ThermalCmd.feed]);
+    }
+    if (address2.trim().isNotEmpty) {
+      bytes.addAll([..._encodeSafe(address2.trim()), ..._ThermalCmd.feed]);
+    }
+    if (phone.trim().isNotEmpty) {
+      bytes
+          .addAll([..._encodeSafe('Ph: ${phone.trim()}'), ..._ThermalCmd.feed]);
+    }
 
-    // Footer (Center)
-    bytes += EscPos.alignCenter;
-    bytes += _textToBytes(footer);
-    bytes += EscPos.lineFeed;
-    bytes += EscPos.lineFeed; // One line space after footer
-    bytes += EscPos.lineFeed;
-    bytes += EscPos.lineFeed; // Additional Feed
+    final timestamp = DateFormat('dd-MM-yyyy hh:mm a').format(DateTime.now());
+    bytes.addAll([
+      ..._encodeSafe(timestamp),
+      ..._ThermalCmd.feed,
+      ..._encodeSafe('--------------------------------'),
+      ..._ThermalCmd.feed,
+      ..._ThermalCmd.left,
+      ..._encodeSafe('Item            Rate    Total'),
+      ..._ThermalCmd.feed,
+      ..._encodeSafe('--------------------------------'),
+      ..._ThermalCmd.feed,
+    ]);
+
+    for (final item in items) {
+      final name = item['name'].toString();
+      final qty = item['qty'].toString();
+      final price = _formatAmount(item['price']);
+      final lineTotal = _formatAmount(item['total']);
+
+      var label = '${qty}x $name';
+      if (label.length > 15) label = label.substring(0, 15);
+
+      final row = label.padRight(16) + price.padRight(8) + lineTotal;
+      bytes.addAll([..._encodeSafe(row), ..._ThermalCmd.feed]);
+    }
+
+    bytes.addAll([
+      ..._encodeSafe('--------------------------------'),
+      ..._ThermalCmd.feed,
+      ..._ThermalCmd.right,
+      ..._ThermalCmd.boldOn,
+      ..._encodeSafe('TOTAL: Rs.${total.toStringAsFixed(2)}'),
+      ..._ThermalCmd.feed,
+      ..._ThermalCmd.boldOff,
+      ..._ThermalCmd.feed,
+      ..._ThermalCmd.center,
+      ..._encodeSafe(footer.trim()),
+      ..._ThermalCmd.feed,
+      ..._ThermalCmd.feed,
+      ..._ThermalCmd.feed,
+    ]);
 
     await PrintBluetoothThermal.writeBytes(bytes);
   }
 
-  List<int> _textToBytes(String text) {
-    // Should verify encoding, but Latin-1 usually works for basic printers
-    return List.from(text.codeUnits);
+  String _formatAmount(dynamic raw) {
+    if (raw is num) return raw.toStringAsFixed(2);
+    final parsed = double.tryParse(raw.toString());
+    return parsed != null ? parsed.toStringAsFixed(2) : raw.toString();
+  }
+
+  List<int> _encodeSafe(String input) {
+    final normalized =
+        input.replaceAll('₹', 'Rs.').replaceAll(RegExp(r'[^\x00-\x7F]'), ' ');
+    return latin1.encode(normalized);
   }
 }

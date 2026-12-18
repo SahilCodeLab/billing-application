@@ -1,4 +1,4 @@
-name: PayFlow_app
+﻿name: PayFlow_app
 description: A new Flutter project.
 publish_to: 'none'
 version: 1.0.0+1
@@ -51,6 +51,7 @@ dependencies:
   pdf: ^3.10.4
   printing: ^5.11.1
   rename: ^3.1.0
+  flutter_svg: ^2.5.1
 
 dev_dependencies:
   flutter_test:
@@ -69,6 +70,7 @@ flutter:
   assets:
     - assets/images/
     - assets/audio/
+    - assets/icons/
 
 flutter_launcher_icons:
   image_path: "assets/icon/app_icon.png"

@@ -1,10 +1,12 @@
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:go_router/go_router.dart';
-import 'package:vibration/vibration.dart';
 import 'package:audioplayers/audioplayers.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:vibration/vibration.dart';
+
+import '../../../../core/data/hive_database.dart';
+import '../../../../core/theme/design_system.dart';
 
 class ScannerPage extends StatefulWidget {
   const ScannerPage({super.key});
@@ -13,25 +15,23 @@ class ScannerPage extends StatefulWidget {
   State<ScannerPage> createState() => _ScannerPageState();
 }
 
-class _ScannerPageState extends State<ScannerPage> with SingleTickerProviderStateMixin {
-  final MobileScannerController controller = MobileScannerController(
+class _ScannerPageState extends State<ScannerPage>
+    with SingleTickerProviderStateMixin {
+  final MobileScannerController _controller = MobileScannerController(
     detectionSpeed: DetectionSpeed.noDuplicates,
     returnImage: false,
   );
-  
-  bool _isScanned = false;
-  bool _isFlashOn = false;
 
-  // Global AudioPlayer instance for instant playback
   static final AudioPlayer _audioPlayer = AudioPlayer();
 
-  // Animation controller for the scanner laser line
-  late AnimationController _animationController;
+  bool _isScanned = false;
+  bool _isFlashOn = false;
+  late final AnimationController _laserController;
 
   @override
   void initState() {
     super.initState();
-    _animationController = AnimationController(
+    _laserController = AnimationController(
       duration: const Duration(seconds: 2),
       vsync: this,
     )..repeat(reverse: true);
@@ -39,116 +39,98 @@ class _ScannerPageState extends State<ScannerPage> with SingleTickerProviderStat
 
   @override
   void dispose() {
-    _animationController.dispose();
-    controller.dispose();
+    _laserController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
-  void _onDetect(BarcodeCapture capture) async {
+  Future<void> _onDetect(BarcodeCapture capture) async {
     if (_isScanned) return;
-    final List<Barcode> barcodes = capture.barcodes;
 
-    for (final barcode in barcodes) {
-      if (barcode.rawValue != null) {
-        _isScanned = true;
-        
-        // 1. Check Hive settings for sound preference
-        bool isSoundEnabled = true;
+    for (final barcode in capture.barcodes) {
+      final raw = barcode.rawValue?.trim();
+      if (raw == null || raw.isEmpty) continue;
+
+      _isScanned = true;
+
+      if (HiveDatabase.scanSoundEnabled) {
         try {
-          final box = Hive.box('settingsBox');
-          isSoundEnabled = box.get('scan_sound', defaultValue: true);
+          await _audioPlayer.stop();
+          await _audioPlayer.play(AssetSource('audio/beep.mp3'));
         } catch (e) {
-          isSoundEnabled = true;
+          debugPrint('Scanner sound error: $e');
         }
-
-        // 2. Play Beep Sound Instantly & Wait for it to trigger
-        if (isSoundEnabled) {
-          try {
-            await _audioPlayer.play(AssetSource('audio/beep.mp3'));
-          } catch (e) {
-            debugPrint("Error playing sound: $e");
-          }
-        }
-
-        // 3. Vibrate on successful scan
-        try {
-          final hasVibrator = await Vibration.hasVibrator();
-          if (hasVibrator == true) {
-            Vibration.vibrate(duration: 100);
-          }
-        } catch (e) {
-          debugPrint("Vibration error: $e");
-        }
-
-        // 4. Tiny delay so audio buffer finishes before route pops
-        await Future.delayed(const Duration(milliseconds: 120));
-
-        // 5. Pop back to previous page with barcode data
-        if (mounted) {
-          context.pop(barcode.rawValue);
-        }
-        break; 
       }
+
+      try {
+        if (await Vibration.hasVibrator() == true) {
+          await Vibration.vibrate(duration: 90);
+        }
+      } catch (e) {
+        debugPrint('Vibration error: $e');
+      }
+
+      await Future.delayed(const Duration(milliseconds: 110));
+      if (mounted) context.pop(raw);
+      break;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    const Color accentColor = Colors.orange;
-    
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: const Color(0xFF0B1120),
       body: Stack(
         children: [
           MobileScanner(
-            controller: controller,
+            controller: _controller,
             onDetect: _onDetect,
           ),
-
           Center(
             child: Container(
-              width: 260,
-              height: 260,
+              width: 256,
+              height: 256,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: accentColor.withOpacity(0.8), width: 3),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: AppColors.primary.withValues(alpha: 0.9),
+                  width: 3,
+                ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.65),
+                    color: Colors.black.withValues(alpha: 0.6),
                     spreadRadius: 2000,
                   ),
                 ],
               ),
-              child: Stack(
-                children: [
-                  AnimatedBuilder(
-                    animation: _animationController,
-                    builder: (context, child) {
-                      return Positioned(
-                        top: 10 + (_animationController.value * 235),
-                        left: 10,
-                        right: 10,
-                        child: Container(
-                          height: 3,
-                          decoration: BoxDecoration(
-                            color: accentColor,
-                            boxShadow: [
-                              BoxShadow(
-                                color: accentColor.withOpacity(0.8),
-                                blurRadius: 10,
-                                spreadRadius: 2,
-                              )
-                            ],
-                          ),
+              child: AnimatedBuilder(
+                animation: _laserController,
+                builder: (_, __) => Stack(
+                  children: [
+                    Positioned(
+                      top: 12 + (_laserController.value * 226),
+                      left: 12,
+                      right: 12,
+                      child: Container(
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(4),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.primary.withValues(alpha: 0.8),
+                              blurRadius: 10,
+                              spreadRadius: 2,
+                            ),
+                          ],
                         ),
-                      );
-                    },
-                  ),
-                ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-
           Positioned(
             top: MediaQuery.of(context).padding.top + 16,
             left: 16,
@@ -157,54 +139,56 @@ class _ScannerPageState extends State<ScannerPage> with SingleTickerProviderStat
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 _buildGlassButton(
-                  icon: Icons.chevron_left,
+                  icon: Icons.chevron_left_rounded,
                   onTap: () => context.pop(),
                 ),
                 Row(
                   children: [
                     _buildGlassButton(
                       icon: _isFlashOn ? Icons.flash_on : Icons.flash_off,
+                      isActive: _isFlashOn,
                       onTap: () {
-                        controller.toggleTorch();
-                        setState(() {
-                          _isFlashOn = !_isFlashOn;
-                        });
+                        _controller.toggleTorch();
+                        setState(() => _isFlashOn = !_isFlashOn);
                       },
                     ),
-                    const SizedBox(width: 16),
+                    const SizedBox(width: 12),
                     _buildGlassButton(
                       icon: Icons.flip_camera_ios_outlined,
-                      onTap: () => controller.switchCamera(),
+                      onTap: _controller.switchCamera,
                     ),
                   ],
                 ),
               ],
             ),
           ),
-
           Positioned(
-            bottom: 50,
+            bottom: 48,
             left: 0,
             right: 0,
             child: Center(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(30),
                 child: BackdropFilter(
-                  filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                  filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 11,
+                    ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.1),
+                      color: Colors.white.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(30),
-                      border: Border.all(color: Colors.white.withOpacity(0.2)),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.2),
+                      ),
                     ),
                     child: const Text(
                       'Align barcode within frame',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: 0.5,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -217,22 +201,28 @@ class _ScannerPageState extends State<ScannerPage> with SingleTickerProviderStat
     );
   }
 
-  Widget _buildGlassButton({required IconData icon, required VoidCallback onTap}) {
+  Widget _buildGlassButton({
+    required IconData icon,
+    required VoidCallback onTap,
+    bool isActive = false,
+  }) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(50),
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+        filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(50),
           child: Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.15),
+              color: isActive
+                  ? AppColors.primary.withValues(alpha: 0.9)
+                  : Colors.white.withValues(alpha: 0.15),
               shape: BoxShape.circle,
-              border: Border.all(color: Colors.white.withOpacity(0.2)),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
             ),
-            child: Icon(icon, color: Colors.white, size: 26),
+            child: Icon(icon, color: Colors.white, size: 24),
           ),
         ),
       ),
